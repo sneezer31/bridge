@@ -1,0 +1,1155 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
+    <title>イフリート21号（Neon仕様・トークンモニター搭載）</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#2c3e50">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    
+    <!-- Firebase v9 compat SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/10.4.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.4.0/firebase-firestore-compat.js"></script>
+  
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body { height: 100%; overflow: hidden; overflow-x: hidden}
+        body { display: flex; flex-direction: column; background-color: #f4f4f5; color: #595959; height: 100dvh; }
+        
+        header, #control-area, #sidebar-console, #right-sidebar { -webkit-user-select: none; user-select: none; }
+        header { height: 40px; flex: none; background-color: #2c3e50; color: #ffffff; display: flex; justify-content: space-between; align-items: center; padding: 0 15px; font-size: 14px; font-weight: bold; position: relative; z-index: 30; }
+
+        #toast-banner { position: fixed; top: 48px; left: 50%; transform: translateX(-50%); background: rgba(44, 62, 80, 0.94); color: #f1c40f; padding: 8px 16px; border-radius: 20px; font-size: 12px; font-weight: bold; font-family: sans-serif; z-index: 60; pointer-events: none; opacity: 0; transition: opacity 0.25s ease; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,0.3); }
+        #toast-banner.show { opacity: 1; }
+
+        #log-window { flex: 1; background-color: #ffffff; padding: 15px 10px !important; overflow-y: auto; border-bottom: 2px solid #bdc3c7; -webkit-user-select: text; user-select: text; }
+        .log-user, .log-ai { font-family: "MS UI Gothic", "Yu Gothic UI", "Meiryo UI", sans-serif; font-size: 16px; line-height: 1.6; -webkit-user-select: text; user-select: text; padding-bottom: 0 !important; margin-bottom: 40px !important; }
+        .log-meta { font-size: 12px; color: #737373; margin-bottom: 10px !important; font-family: sans-serif; display: flex; align-items: center; gap: 5px; -webkit-user-select: none; user-select: none; }
+        .log-elapsed { margin-left: auto; font-family: monospace; font-size: 12px; color: #7f8c8d; white-space: nowrap; }
+        .log-checkbox { width: 14px; height: 14px; cursor: pointer; }
+
+        #input-window { min-height: 70px; flex: none; padding: 10px; background-color: #ecf0f1; display: flex; flex-direction: column; border-top: 1px solid #bdc3c7; }
+        textarea#main-input { flex-grow: 1; resize: none; padding: 10px; font-size: 16px; border: 1px solid #95a5a6; border-radius: 5px; color: #595959; outline: none; transition: border-color 0.2s, box-shadow 0.2s; overflow-y: hidden; line-height: 1.5; }
+        textarea#main-input:focus { border-color: #2e648c; box-shadow: 0 0 0 2px rgba(46, 100, 140, 0.2); }
+        
+        #control-area { height: auto; flex: none; background-color: #ecf0f1; display: flex; justify-content: space-between; align-items: stretch; padding: 0 10px 15px 10px; gap: 10px; }
+        #radar-panel { display: flex; gap: 8px; font-family: sans-serif; font-size: 12px; color: #595959; flex: 1; align-items: center; }
+        .radar-col { display: flex; flex-direction: column; gap: 5px; }
+        .radar-item { background: #e0e6ed; padding: 6px 8px; border-radius: 4px; font-weight: bold; white-space: nowrap; }
+        
+        #toggle-console-btn { touch-action: manipulation; background: #34495e; color: white; border: none; border-radius: 4px; padding: 0 12px; height: 100%; font-size: 18px; font-weight: bold; cursor: pointer; flex: none; }
+        
+        button { cursor: pointer; font-size: 14px; font-weight: bold; border: none; border-radius: 5px; transition: background-color 0.2s, color 0.2s; touch-action: manipulation; }
+        button:disabled { background-color: #7f8c8d !important; cursor: not-allowed; color: #fff !important; }
+        
+        .btn-group { display: flex; gap: 10px; flex: none; width: 80px; }
+        .btn-send { background-color: #2980b9; color: #ffffff; flex: 1; font-size: 14px; }
+        #timer-container { display: flex; gap: 8px; font-family: monospace; font-size: 14px; font-weight: bold; white-space: nowrap; justify-content: flex-end; align-items: center; color: #333333; }
+
+        #thinking-toggle-btn { width: 100%; padding: 12px; border-radius: 5px; color: #ffffff; font-size: 13px; font-weight: bold; text-align: center; }
+        #thinking-toggle-btn.mode-med { background-color: #2c3e50; border: 1px solid #95a5a6; }
+        #thinking-toggle-btn.mode-high { background-color: #d35400; border: 1px solid #f39c12; }
+
+        #sidebar-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100dvh; background-color: rgba(0,0,0,0.5); z-index: 35; opacity: 0; visibility: hidden; transition: opacity 0.3s ease, visibility 0.3s; }
+        #sidebar-overlay.open { opacity: 1; visibility: visible; }
+        
+        #sidebar-console { position: fixed; top: 0; left: -300px; width: 300px; height: 100dvh; background-color: #34495e; color: white; transition: left 0.3s ease; z-index: 40; padding: 20px; display: flex; flex-direction: column; gap: 15px; box-shadow: 2px 0 5px rgba(0,0,0,0.5); overflow-y: auto; font-family: sans-serif; }
+        #sidebar-console.open { left: 0; }
+        
+        #right-sidebar { position: fixed; top: 0; right: 0; transform: translateX(100%); width: 75vw; height: 100dvh; background-color: #34495e; color: white; transition: transform 0.3s ease; z-index: 40; padding: 20px; box-shadow: -2px 0 5px rgba(0,0,0,0.5); font-family: sans-serif; overflow-y: hidden; }
+        #right-sidebar.open { transform: translateX(0); }
+        
+        .console-section { border-bottom: 1px solid #7f8c8d; padding-bottom: 15px; display: flex; flex-direction: column; gap: 8px; }
+        .console-section:last-child { border-bottom: none; padding-bottom: 0; }
+        .console-title { font-size: 14px; color: #ecf0f1; font-weight: bold; flex: none; text-align: left; }
+        
+        .btn-warning { background-color: #f39c12; color: #fff; padding: 12px; border-radius: 5px; width: 100%; text-align: center; font-size: 13px; font-weight: bold; }
+        .btn-danger { background-color: #c0392b; color: #fff; padding: 12px; border-radius: 5px; width: 100%; text-align: center; font-size: 13px; font-weight: bold; }
+        .btn-small { background-color: #2980b9; padding: 10px; border-radius: 5px; flex: 1; color: white; text-align: center; font-size: 13px; font-weight: bold; }
+        .btn-log-delete { background-color: #e67e22; color: #ffffff; padding: 12px 4px; border-radius: 5px; flex: 1; text-align: center; font-size: 12px; font-weight: bold; }
+        .btn-log-memo { background-color: #2980b9; color: #ffffff; padding: 12px 4px; border-radius: 5px; flex: 1; text-align: center; font-size: 12px; font-weight: bold; }
+        .btn-log-copy { background-color: #27ae60; color: #ffffff; padding: 12px 4px; border-radius: 5px; flex: 1; text-align: center; font-size: 12px; font-weight: bold; }
+        
+        .saved-tab-bar { display: flex; gap: 4px; flex: none; }
+        .saved-tab-btn { flex: 1; padding: 6px 2px; font-size: 12px; font-weight: bold; background-color: #2c3e50; color: #bdc3c7; border: 1px solid #7f8c8d; border-radius: 4px; text-align: center; }
+        .saved-tab-btn.active { background-color: #3498db; color: #ffffff; border-color: #3498db; }
+
+        .right-action-row { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
+        .right-action-buttons { display: flex; gap: 10px; }
+        .btn-action-save { background-color: #2980b9; padding: 6px 16px; border-radius: 4px; color: white; font-size: 12px; font-weight: bold; border: none; cursor: pointer; }
+        .btn-action-clear { background-color: #7f8c8d; padding: 6px 16px; border-radius: 4px; color: white; font-size: 12px; font-weight: bold; border: none; cursor: pointer; }
+
+        .console-textarea { width: 100%; resize: none; padding: 8px; border-radius: 5px; border: none; font-size: 14px; background: #ecf0f1; color: #2c3e50; line-height: 1.4; outline: none; }
+        input[type=password], input[type=month], input[type=file] { width: 100%; padding: 10px; border-radius: 5px; border: none; font-size: 13px; background: #ecf0f1; color: #2c3e50; }
+        
+        .view-hidden { display: none !important; }
+        #rs-view-main, #rs-view-memos { width: 100%; height: 100%; display: flex; flex-direction: column; }
+        
+        #memo-list-container { flex: 1; overflow-y: auto; background: #2c3e50; border: 1px solid #7f8c8d; border-radius: 5px; margin-bottom: 10px; max-height: 40%; }
+        .memo-list-item { padding: 10px 12px; border-bottom: 1px solid #7f8c8d; cursor: pointer; font-size: 13px; color: #bdc3c7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .memo-list-item:hover { background-color: #34495e; color: #fff; }
+        .memo-list-item.active { background-color: #3498db; color: #fff; font-weight: bold; border-left: 4px solid #f1c40f; padding-left: 8px; }
+        
+        #btn-eruda { background: #34495e; border: 1px solid #bdc3c7; color: #bdc3c7; padding: 2px 8px; font-size: 10px; border-radius: 4px; cursor: pointer; }
+   
+        @media (max-width: 600px) {
+            #log-window {
+                flex: 1; background-color: #ffffff; padding: 15px 10px;
+                overflow-y: auto; overflow-x: hidden; word-break: break-word; 
+                border-bottom: 2px solid #bdc3c7; -webkit-user-select: text; user-select: text;
+            }
+            #input-window { min-height: 50px; padding: 6px 10px; }
+            #control-area { padding: 0 12px 15px 12px; }
+            .log-user, .log-ai, textarea#main-input { font-size: 20px !important; line-height: 1.5 !important; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="toast-banner"></div>
+    <div id="sidebar-overlay"></div>
+    
+    <div id="sidebar-console">
+        <div class="console-section" id="post-office-section">
+            <div class="console-title">物流ポート (永続棚)</div>
+            <button type="button" class="btn-small" style="background:#8e44ad; width:100%; margin-bottom:4px;" onclick="document.getElementById('file-post').click()">📤 ファイルを棚へ投函</button>
+            <input type="file" id="file-post" hidden multiple onchange="handleFilePost(event)">
+            
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                <div style="font-size: 12px; color:#ecf0f1;">棚の保管リスト（☑でAPIに送信）</div>
+                <button type="button" id="clear-post-btn" style="background: #7f8c8d; color: white; border: none; border-radius: 3px; padding: 2px 6px; font-size: 10px; cursor: pointer;" onclick="clearPostedFiles()">全クリア</button>
+            </div>
+            <div id="post-list-container" style="background:#2c3e50; padding:8px; border-radius:4px; min-height:30px; font-size:12px; color:#95a5a6; display:flex; flex-direction:column; gap:6px;">
+                棚は空です...
+            </div>
+            
+            <hr style="border:0; border-top:1px dashed #7f8c8d; margin:12px 0;">
+            <div style="font-size:13px; margin-bottom:6px; color:#ecf0f1; display:flex; justify-content:space-between; align-items:center;">
+                <span>📥 郵便受け</span>
+            </div>
+            <div id="mailbox-container" style="background:#2c3e50; padding:8px; border-radius:4px; min-height:45px; font-size:12px; color:#95a5a6; display:flex; flex-direction:column; gap:4px;">
+                荷物はありません
+            </div>
+        </div>
+
+        <div class="console-section">
+            <div class="console-title">通信コスト統制（自動キャッシュ）</div>
+            <div style="font-size: 13px; font-weight: bold; color: #bdc3c7; font-family: monospace;" id="cache-status-text">状態: 待機中（Neon自動）</div>
+            <div id="token-monitor" style="background:#2c3e50; padding:8px; border-radius:4px; font-family:monospace; font-size:12px; color:#ecf0f1; line-height:1.6;">
+                <div>直近入力: <span id="tm-in">-</span> tok</div>
+                <div>うちｷｬｯｼｭ: <span id="tm-cache" style="color:#2ecc71;">-</span></div>
+                <div>直近思考: <span id="tm-thought" style="color:#f1c40f;">-</span> tok</div>
+                <div>直近本文: <span id="tm-out">-</span> tok</div>
+                <div style="border-top:1px dashed #7f8c8d; margin-top:4px; padding-top:4px; font-size:11px; color:#bdc3c7;">
+                    累計 IN: <span id="tm-total-in">0</span> / OUT: <span id="tm-total-out">0</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="console-section">
+            <div class="console-title">ログ管理（チェック項目）</div>
+            <div style="display: flex; gap: 6px;">
+                <button class="btn-log-delete" id="delete-checked-btn">物理削除</button>
+                <button class="btn-log-memo" id="memo-checked-btn">メモ</button>
+                <button class="btn-log-copy" id="copy-checked-btn">コピー</button>
+            </div>
+        </div>
+
+        <div class="console-section">
+            <div class="console-title">API認証</div>
+            <input type="password" id="api-key-input" placeholder="APIキーを入力">
+            <div style="display: flex; gap: 8px;">
+                <button class="btn-small" id="save-key-btn">保存</button>
+                <button class="btn-small" style="background: #7f8c8d;" id="delete-key-btn">消去</button>
+            </div>
+        </div>
+
+        <div class="console-section" style="border-bottom: none; padding-bottom: 0;">
+            <div class="console-title">思考モード切り替え</div>
+            <button type="button" id="thinking-toggle-btn" class="mode-med" title="思考レベル切替 (medium / high)">現在：MEDIUM（標準）</button>
+            <div style="font-size: 11px; color: #bdc3c7;">※起動時は常にMEDIUMに戻ります</div>
+        </div>
+        
+        <div style="margin-top: auto; padding-top: 15px; text-align: center; color: #ecf0f1; font-size: 11px; font-weight: normal; opacity: 0.7;">
+            イフリート21号 (4 Neon 対応版)
+        </div>
+    </div>
+
+    <div id="right-sidebar">
+        <div id="rs-view-main">
+            <div class="console-section" style="flex: 0.85;">
+                <textarea id="sys-prompt" class="console-textarea" style="flex-grow: 1;"></textarea>
+                <div class="right-action-row">
+                    <div class="console-title">System Instruction</div>
+                    <div class="right-action-buttons">
+                        <button class="btn-action-save" data-target="sys-prompt">雲へ保存</button>
+                        <button class="btn-action-clear" data-target="sys-prompt">消去</button>
+                    </div>
+                </div>
+            </div>
+            <div class="console-section" style="flex: 1.15; border-bottom: none;">
+                <div class="saved-tab-bar" id="saved-tab-bar">
+                    <button type="button" class="saved-tab-btn active" data-tab="seiten">聖典</button>
+                    <button type="button" class="saved-tab-btn" data-tab="daicho">台帳</button>
+                    <button type="button" class="saved-tab-btn" data-tab="memo">メモ</button>
+                    <button type="button" class="saved-tab-btn" data-tab="zakkan">雑感</button>
+                </div>
+                <textarea id="saved-info" class="console-textarea" style="flex-grow: 1;"></textarea>
+                <div class="right-action-row">
+                    <div class="console-title" id="saved-info-title">Saved Info（聖典）</div>
+                    <div class="right-action-buttons">
+                        <button class="btn-action-save" data-target="saved-info">雲へ保存</button>
+                        <button class="btn-action-clear" data-target="saved-info">消去</button>
+                    </div>
+                </div>
+            </div>
+            <button id="btn-open-memos" class="btn-warning" style="margin-top: 10px; flex: none;">メモコンソールを開く</button>
+        </div>
+
+        <div id="rs-view-memos" class="view-hidden">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 12px;">
+                <button id="btn-back-main" class="btn-small" style="background:#7f8c8d; flex:none; width:60px;">＜ 戻る</button>
+                <span style="font-weight:bold; font-size:14px; align-self:center; color:#ecf0f1;">メモコンソール</span>
+                <button id="btn-add-memo" class="btn-small" style="flex:none; width:60px;">＋ 新規</button>
+            </div>
+            
+            <div id="memo-list-container"></div>
+            
+            <div style="flex: 1; display: flex; flex-direction: column;">
+                <textarea id="memo-editor" class="console-textarea" style="flex:1; margin-bottom:8px;" placeholder="メモが選択されていません"></textarea>
+                <div style="display: flex; gap: 8px;">
+                    <button id="btn-delete-memo" class="btn-action-clear" style="background:#c0392b; flex:1; padding: 10px 0;">削除</button>
+                    <button id="btn-transfer-memo" class="btn-action-save" style="background:#8e44ad; flex:1.5; padding: 10px 0;">入力欄へ転送</button>
+                    <button id="btn-save-memo" class="btn-action-save" style="flex:1.5; padding: 10px 0;">雲へ保存・更新</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <header>
+        <button id="btn-eruda" onclick="loadEruda()">Eruda</button>
+        <div id="secretary-name">穂積かなえ主席書記官</div>
+        <button id="toggle-console-btn">≡</button>
+    </header>
+
+    <div id="log-window"></div>
+
+    <div id="input-window">
+        <textarea id="main-input" placeholder="..." rows="1"></textarea>
+    </div>
+
+    <div id="control-area">
+        <div id="radar-panel">
+            <div class="radar-col" style="margin-left: 2px;">
+                <div class="radar-item">ワルツ: <span id="radar-waltz">0</span></div>
+                <div class="radar-item">文字数: <span id="radar-chars">0</span></div>
+            </div>
+            <button id="reset-meter-btn" style="font-size:10px; padding:0 8px; border:none; border-radius:4px; background:#e0e6ed; color:#595959; align-self: stretch; display: flex; align-items: center; justify-content: center;">ﾘｾｯﾄ</button>
+            <span id="turn-cache-status" style="font-size: 16px; line-height: 1;">⚪</span>
+            <div style="display:flex; align-items:center; margin-left:auto;">
+                <div id="timer-container"><span style="color:#333333;">0.0秒</span></div>
+            </div>
+        </div>
+        <div class="btn-group">
+            <button class="btn-send">送 信</button>
+        </div>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyAlz26igDEILsZBL5LrVVynx6KlsKu6e8U",
+            authDomain: "sneezer31-78845.firebaseapp.com",
+            projectId: "sneezer31-78845",
+            storageBucket: "sneezer31-78845.firebasestorage.app",
+            messagingSenderId: "1094107940035",
+            appId: "1:1094107940035:web:2f5cfbcccf313feac7ce76"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        db.settings({ experimentalForceLongPolling: true });
+
+        if (window.visualViewport) {
+            function updateBodyHeight() { document.body.style.height = window.visualViewport.height + "px"; window.scrollTo(0, 0); }
+            window.visualViewport.addEventListener("resize", function() {
+                updateBodyHeight(); setTimeout(function() { updateBodyHeight(); document.getElementById("control-area").scrollIntoView(false); }, 400);
+            });
+            document.getElementById("main-input").addEventListener("focus", function() {
+                setTimeout(function() { document.getElementById("control-area").scrollIntoView(false); }, 400);
+            });
+            updateBodyHeight();
+        }
+
+        var API_KEY_VAULT = "gemini_api_key";
+        var TOKEN_VAULT = "gemini_out_tokens";
+        var INPUT_TOKEN_VAULT = "gemini_in_tokens";
+        var WALTZ_COUNT_VAULT = "gemini_waltz_count";
+        var THINKING_VAULT = "gemini_thinking_level";
+        var MODEL_ID = "gemini-4-neon";
+        
+        var chatLogArray = [];
+        var memoArray = [];
+        var activeMemoIndex = -1;
+        
+        var totalOutputTokens = 0;
+        var totalInputTokens = 0;
+        var sessionWaltzCount = 0;
+        var timeHistory = [];
+        var currentThinkingLevel = "medium";
+
+        // ▼Saved Information 4タブ管理（Firestoreは従来のsaved_info 1フィールドを維持）
+        var SAVED_TAB_DEFS = [
+            { key: "seiten", label: "聖典", marker: "=== [TAB:聖典] ===" },
+            { key: "daicho", label: "台帳", marker: "=== [TAB:台帳] ===" },
+            { key: "memo",   label: "メモ", marker: "=== [TAB:メモ] ===" },
+            { key: "zakkan", label: "雑感", marker: "=== [TAB:雑感] ===" }
+        ];
+        var savedInfoTabs = { seiten: "", daicho: "", memo: "", zakkan: "" };
+        var currentSavedTab = "seiten";
+
+        var toastTimer = null;
+        function showToast(msg) {
+            var el = document.getElementById("toast-banner");
+            if (!el) return;
+            el.textContent = msg;
+            el.classList.add("show");
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(function() { el.classList.remove("show"); }, 2800);
+        }
+
+        function parseSavedInfoTabs(raw) {
+            var res = { seiten: "", daicho: "", memo: "", zakkan: "" };
+            if (!raw) return res;
+            var text = String(raw);
+            var markerRe = /^=== \[TAB:(聖典|台帳|メモ|雑感)\] ===\r?\n?/gm;
+            var matches = [];
+            var m;
+            while ((m = markerRe.exec(text)) !== null) {
+                matches.push({ label: m[1], start: m.index, end: m.index + m[0].length });
+            }
+            if (matches.length === 0) {
+                res.seiten = text;
+                return res;
+            }
+            var labelToKey = { "聖典": "seiten", "台帳": "daicho", "メモ": "memo", "雑感": "zakkan" };
+            var prefix = text.slice(0, matches[0].start).trim();
+            if (prefix) res.seiten = prefix;
+            for (var i = 0; i < matches.length; i++) {
+                var key = labelToKey[matches[i].label];
+                var nextStart = (i + 1 < matches.length) ? matches[i + 1].start : text.length;
+                var body = text.slice(matches[i].end, nextStart).replace(/\n+$/, "");
+                if (res[key]) res[key] += "\n\n" + body;
+                else res[key] = body;
+            }
+            return res;
+        }
+
+        function syncCurrentSavedTab() {
+            var ta = document.getElementById("saved-info");
+            if (ta) savedInfoTabs[currentSavedTab] = ta.value;
+        }
+
+        function serializeSavedInfoTabs(includeEmpty) {
+            syncCurrentSavedTab();
+            var chunks = [];
+            SAVED_TAB_DEFS.forEach(function(def) {
+                var val = (savedInfoTabs[def.key] || "").replace(/\s+$/, "");
+                if (includeEmpty || val !== "") {
+                    chunks.push(def.marker + "\n" + val);
+                }
+            });
+            return chunks.join("\n\n");
+        }
+
+        function switchSavedTab(tabKey, skipSync) {
+            if (!skipSync) syncCurrentSavedTab();
+            currentSavedTab = tabKey;
+            var def = SAVED_TAB_DEFS.find(function(d) { return d.key === tabKey; }) || SAVED_TAB_DEFS[0];
+            var ta = document.getElementById("saved-info");
+            if (ta) {
+                ta.value = savedInfoTabs[tabKey] || "";
+                ta.scrollTop = 0;
+            }
+            var titleEl = document.getElementById("saved-info-title");
+            if (titleEl) titleEl.textContent = "Saved Info（" + def.label + "）";
+            document.querySelectorAll(".saved-tab-btn").forEach(function(btn) {
+                btn.classList.toggle("active", btn.getAttribute("data-tab") === tabKey);
+            });
+        }
+
+        async function saveSavedInfoToCloud() {
+            var combined = serializeSavedInfoTabs(true);
+            await db.collection("records").doc("persona_kanae").set({
+                id: "persona_kanae",
+                app_type: "system_config",
+                persona_name: "穂積かなえ",
+                saved_info: combined,
+                updated_at: Date.now()
+            }, { merge: true });
+        }
+
+        // ▼かなえ出力内のメモ絵文字ブロックを自動抽出して「メモ」タブ末尾へ追記＆クラウド保存
+        async function extractAndAppendKanaeMemo(aiText) {
+            if (!aiText) return;
+            var re = /\u{1F4DD}([\s\S]*?)\u{1F4DD}/gu;
+            var extracted = [];
+            var m;
+            while ((m = re.exec(aiText)) !== null) {
+                var body = m[1].trim();
+                if (body) extracted.push(body);
+            }
+            if (extracted.length === 0) return;
+
+            syncCurrentSavedTab();
+            var addition = extracted.join("\n\n");
+            var cur = (savedInfoTabs.memo || "").replace(/\s+$/, "");
+            savedInfoTabs.memo = cur ? (cur + "\n\n" + addition) : addition;
+
+            if (currentSavedTab === "memo") {
+                var ta = document.getElementById("saved-info");
+                if (ta) ta.value = savedInfoTabs.memo;
+            }
+            try {
+                await saveSavedInfoToCloud();
+                showToast("メモタブへ自動追記・保存しました（" + extracted.length + "件）");
+            } catch (e) {
+                console.error("メモ自動保存エラー", e);
+                showToast("⚠ メモ自動保存に失敗しました");
+            }
+        }
+        
+        // ▼棚の永続化とチェック状態の読み込み
+        var postedFiles = [];
+        try {
+            var savedFiles = localStorage.getItem("ifrit_posted_files");
+            if (savedFiles) postedFiles = JSON.parse(savedFiles);
+        } catch(e) { console.error("棚の読込エラー", e); }
+
+        function savePostedFiles() {
+            try {
+                localStorage.setItem("ifrit_posted_files", JSON.stringify(postedFiles));
+            } catch (e) {
+                alert("ローカルストレージの容量制限に達しました。不要なファイルを削除してください。");
+            }
+        }
+
+        var CODE_EXT = { html: "html", js: "js", javascript: "js", css: "css", json: "json", md: "md", markdown: "md", txt: "txt", py: "py", python: "py" };
+        
+        function extractCodeBlocks(text) { 
+            var BT = "`"; 
+            var FENCE_OPEN = new RegExp("^" + BT + BT + BT + "([A-Za-z0-9_+-]*)\\s*$"); 
+            var FENCE_CLOSE = new RegExp("^" + BT + BT + BT + "\\s*$"); 
+            var lines = String(text).split("\n"), blocks = [], cur = null; 
+            for (var i = 0; i < lines.length; i++) { 
+                var ln = lines[i]; 
+                if (cur === null) { 
+                    var mo = ln.match(FENCE_OPEN); 
+                    if (mo) cur = { lang: mo[1].toLowerCase(), lines: [], closed: false, rawLines: [ln] }; 
+                } else if (FENCE_CLOSE.test(ln)) { 
+                    cur.closed = true; 
+                    cur.code = cur.lines.join("\n"); 
+                    cur.rawLines.push(ln);
+                    cur.rawText = cur.rawLines.join("\n");
+                    blocks.push(cur); 
+                    cur = null; 
+                } else { 
+                    cur.lines.push(ln); 
+                    cur.rawLines.push(ln);
+                } 
+            } 
+            if (cur !== null) { 
+                cur.code = cur.lines.join("\n"); 
+                cur.rawText = cur.rawLines.join("\n");
+                blocks.push(cur); 
+            } 
+            return blocks; 
+        }
+        
+        function downloadText(name, content) { var url = URL.createObjectURL(new Blob([content], { type: "text/plain;charset=utf-8" })); var a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(function() { URL.revokeObjectURL(url); }, 1000); }
+        
+        function renderPostList() {
+            var container = document.getElementById("post-list-container");
+            container.innerHTML = "";
+            if (postedFiles.length === 0) {
+                container.innerHTML = "棚は空です...";
+                return;
+            }
+            postedFiles.forEach(function(f, index) {
+                var div = document.createElement("div");
+                div.style.cssText = "display:flex; justify-content:space-between; align-items:center; background:#34495e; padding:4px 8px; border-radius:3px; gap:6px;";
+                
+                var chk = document.createElement("input");
+                chk.type = "checkbox";
+                chk.checked = f.checked !== false; 
+                chk.style.cssText = "flex:none; transform: scale(1.2);";
+                chk.onchange = function() {
+                    postedFiles[index].checked = chk.checked;
+                    savePostedFiles();
+                };
+
+                var nameSpan = document.createElement("span");
+                nameSpan.style.cssText = "flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#f1c40f; font-size:13px;";
+                nameSpan.textContent = f.name;
+
+                var delBtn = document.createElement("button");
+                delBtn.style.cssText = "flex:none; background:#c0392b; color:white; border:none; border-radius:3px; width:22px; height:22px; display:flex; justify-content:center; align-items:center; cursor:pointer;";
+                delBtn.textContent = "✖";
+                delBtn.onclick = function() { postedFiles.splice(index, 1); savePostedFiles(); renderPostList(); };
+
+                div.appendChild(chk);
+                div.appendChild(nameSpan);
+                div.appendChild(delBtn);
+                container.appendChild(div);
+            });
+        }
+
+        function handleFilePost(e) { 
+            var files = e.target.files; 
+            if (!files || files.length === 0) return; 
+            var loadedCount = 0;
+            for(var i = 0; i < files.length; i++) {
+                (function(file) {
+                    var reader = new FileReader(); 
+                    reader.onload = function() { 
+                        postedFiles.push({ name: file.name, content: String(reader.result), checked: true }); 
+                        loadedCount++;
+                        if (loadedCount === files.length) { 
+                            savePostedFiles();
+                            renderPostList(); 
+                            e.target.value = ""; 
+                        }
+                    }; 
+                    reader.readAsText(file);
+                })(files[i]);
+            }
+        }
+
+        function clearPostedFiles() { postedFiles = []; savePostedFiles(); renderPostList(); document.getElementById("file-post").value = ""; }
+
+        function updateMailbox(aiText) { 
+            var blocks = extractCodeBlocks(aiText); 
+            var container = document.getElementById("mailbox-container"); 
+            container.innerHTML = ""; 
+            if (blocks.length === 0) { container.innerHTML = "荷物はありません"; return; } 
+            
+            blocks.forEach(function(b, bi) { 
+                var codeLines = b.code.split("\n"); 
+                var fileName = null; 
+                var fm = (codeLines[0] || "").match(/FILE:\s*([^\s>*]+)/); 
+                var body = b.code; 
+                if (fm) { fileName = fm[1]; body = codeLines.slice(1).join("\n"); } 
+                else { fileName = "received_" + Date.now() + "_" + (bi + 1) + "." + (CODE_EXT[b.lang] || "txt"); } 
+                
+                var wrapper = document.createElement("div");
+                wrapper.style.cssText = "display:flex; gap:4px; margin-bottom:4px;";
+                var btnDL = document.createElement("button"); 
+                btnDL.className = "btn-small"; 
+                btnDL.style.cssText = "flex:1; text-align:left; padding:8px; background:#27ae60; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"; 
+                btnDL.textContent = "📦 " + fileName; 
+                btnDL.disabled = !b.closed; 
+                if (!b.closed) { btnDL.style.background = "#c0392b"; btnDL.textContent = "⚠ [破損] " + fileName; } 
+                btnDL.onclick = function() { downloadText(fileName, body); }; 
+                
+                var btnPurge = document.createElement("button");
+                btnPurge.className = "btn-small";
+                btnPurge.style.cssText = "flex:none; width:40px; background:#e67e22; padding:8px 0; display:flex; justify-content:center; align-items:center; font-size:16px;";
+                btnPurge.innerHTML = "✂️";
+                btnPurge.title = "DL ＆ ログからパージ";
+                btnPurge.disabled = !b.closed;
+                btnPurge.onclick = function() {
+                    if(confirm("【抽出＆パージ】\nこのファイルをダウンロードし、会話履歴からこのコード部分を消去しますか？")) {
+                        downloadText(fileName, body);
+                        purgeCodeFromLog(b.rawText);
+                        wrapper.parentNode.removeChild(wrapper);
+                        if(container.children.length === 0) container.innerHTML = "荷物はありません";
+                    }
+                };
+                wrapper.appendChild(btnDL); wrapper.appendChild(btnPurge); container.appendChild(wrapper); 
+            }); 
+        }
+
+        async function purgeCodeFromLog(rawTextToReplace) {
+            var purged = false;
+            for (var i = chatLogArray.length - 1; i >= 0; i--) {
+                if (chatLogArray[i].crew === "かなえ" && chatLogArray[i].content && chatLogArray[i].content.includes(rawTextToReplace)) {
+                    chatLogArray[i].content = chatLogArray[i].content.replace(rawTextToReplace, "\n[※このコードは船長によって郵便受けから抽出・パージされました]\n");
+                    chatLogArray[i].updated_at = Date.now(); 
+                    
+                    await db.collection("chats").doc(chatLogArray[i].id.toString()).update({
+                        content: chatLogArray[i].content,
+                        updated_at: chatLogArray[i].updated_at
+                    });
+                    purged = true;
+                    break; 
+                }
+            }
+            if (purged) { renderLogs(); alert("抽出完了！Firebaseの履歴からもパージしました。"); }
+        }
+
+        function loadEruda() {
+            if (window.eruda) { eruda.show(); return; }
+            var btn = document.getElementById('btn-eruda');
+            btn.textContent = "Loading...";
+            var script = document.createElement('script');
+            script.src = "//cdn.jsdelivr.net/npm/eruda";
+            script.onload = function() {
+                eruda.init(); eruda.show();
+                btn.textContent = "Eruda (Active)";
+                btn.style.color = "#f1c40f"; btn.style.borderColor = "#f1c40f";
+            };
+            script.onerror = function() { btn.textContent = "Error"; alert("Erudaの読み込みに失敗しました。"); };
+            document.head.appendChild(script);
+        }
+
+        var logArea = document.getElementById("log-window");
+        var inputArea = document.getElementById("main-input");
+        var sendBtn = document.querySelector(".btn-send");
+        var thinkingBtn = document.getElementById("thinking-toggle-btn");
+        
+        var consolePanel = document.getElementById("sidebar-console");
+        var rightPanel = document.getElementById("right-sidebar");
+        var overlay = document.getElementById("sidebar-overlay");
+
+        // ▼入力窓の10行上限＋内部スクロール制御
+        function autoResizeMainInput() {
+            inputArea.style.height = 'auto';
+            var cs = window.getComputedStyle(inputArea);
+            var lineHeight = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) * 1.5) || 24;
+            var padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+            var borderY = (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+            var maxHeight = Math.ceil(lineHeight * 10 + padY + borderY);
+
+            if (inputArea.scrollHeight > maxHeight) {
+                inputArea.style.height = maxHeight + 'px';
+                inputArea.style.overflowY = 'auto';
+            } else {
+                inputArea.style.height = inputArea.scrollHeight + 'px';
+                inputArea.style.overflowY = 'hidden';
+            }
+        }
+
+        function updateThinkingUI() {
+            if (currentThinkingLevel === "high") {
+                thinkingBtn.textContent = "現在：HIGH（深考）";
+                thinkingBtn.className = "mode-high";
+            } else {
+                thinkingBtn.textContent = "現在：MEDIUM（標準）";
+                thinkingBtn.className = "mode-med";
+            }
+        }
+        thinkingBtn.onclick = function() {
+            currentThinkingLevel = currentThinkingLevel === "high" ? "medium" : "high";
+            updateThinkingUI();
+        };
+
+        function updateTokenTotalsUI() {
+            var elIn = document.getElementById("tm-total-in");
+            var elOut = document.getElementById("tm-total-out");
+            if (elIn) elIn.textContent = totalInputTokens.toLocaleString();
+            if (elOut) elOut.textContent = totalOutputTokens.toLocaleString();
+        }
+
+        function openSidebar() { consolePanel.classList.add("open"); overlay.classList.add("open"); }
+        function openRightSidebar() { rightPanel.classList.add("open"); overlay.classList.add("open"); }
+        function closeAllSidebars() { consolePanel.classList.remove("open"); rightPanel.classList.remove("open"); overlay.classList.remove("open"); }
+        overlay.onclick = closeAllSidebars;
+
+        // ▼ハンバーガーボタン：シングルタップ＝右舷、ダブルタップ＝左舷
+        var clickTimer = null;
+        document.getElementById("toggle-console-btn").addEventListener('click', function(e) {
+            if (clickTimer == null) {
+                clickTimer = setTimeout(function() {
+                    clickTimer = null;
+                    if (!consolePanel.classList.contains("open")) openRightSidebar();
+                }, 300); 
+            } else {
+                clearTimeout(clickTimer);
+                clickTimer = null;
+                if (!rightPanel.classList.contains("open")) openSidebar(); 
+            }
+        });
+
+        // ▼Saved Info タブ切替＆入力同期
+        document.querySelectorAll(".saved-tab-btn").forEach(function(btn) {
+            btn.onclick = function() {
+                switchSavedTab(this.getAttribute("data-tab"), false);
+            };
+        });
+        document.getElementById("saved-info").addEventListener("input", function() {
+            savedInfoTabs[currentSavedTab] = this.value;
+        });
+
+        document.querySelectorAll('.btn-action-save').forEach(function(btn) {
+            if (btn.id === 'btn-transfer-memo' || btn.id === 'btn-save-memo') return;
+            btn.onclick = async function() {
+                var targetId = this.getAttribute('data-target');
+                if (targetId === 'sys-prompt') { 
+                    var val = document.getElementById('sys-prompt').value; 
+                    await db.collection("records").doc("persona_kanae").set({
+                        id: "persona_kanae",
+                        app_type: "system_config",
+                        persona_name: "穂積かなえ",
+                        sys_prompt: val,
+                        updated_at: Date.now()
+                    }, { merge: true });
+                } else if (targetId === 'saved-info') {
+                    await saveSavedInfoToCloud();
+                }
+                var originalText = this.innerText; this.innerText = "保存完了"; this.style.backgroundColor = "#27ae60"; 
+                setTimeout(() => { this.innerText = originalText; this.style.backgroundColor = "#2980b9"; }, 1500);
+            };
+        });
+
+        document.querySelectorAll('.btn-action-clear').forEach(function(btn) {
+            if (btn.id === 'btn-delete-memo') return;
+            btn.onclick = async function() {
+                var targetId = this.getAttribute('data-target');
+                if (targetId === 'sys-prompt') {
+                    if (confirm("System Instructionのテキストを消去してよろしいですか？（クラウド上のデータも消去されます）")) {
+                        document.getElementById('sys-prompt').value = ""; 
+                        await db.collection("records").doc("persona_kanae").set({ sys_prompt: "", updated_at: Date.now() }, { merge: true });
+                        var originalText = this.innerText; this.innerText = "消去完了"; this.style.backgroundColor = "#c0392b"; 
+                        setTimeout(() => { this.innerText = originalText; this.style.backgroundColor = "#7f8c8d"; }, 1500);
+                    }
+                } else if (targetId === 'saved-info') {
+                    var def = SAVED_TAB_DEFS.find(function(d) { return d.key === currentSavedTab; }) || SAVED_TAB_DEFS[0];
+                    if (confirm("現在開いている「" + def.label + "」タブの内容のみ消去してよろしいですか？（クラウドへ即反映されます）")) {
+                        document.getElementById('saved-info').value = "";
+                        savedInfoTabs[currentSavedTab] = "";
+                        await saveSavedInfoToCloud();
+                        var originalText2 = this.innerText; this.innerText = "消去完了"; this.style.backgroundColor = "#c0392b"; 
+                        setTimeout(() => { this.innerText = originalText2; this.style.backgroundColor = "#7f8c8d"; }, 1500);
+                    }
+                }
+            };
+        });
+
+        var viewMain = document.getElementById('rs-view-main');
+        var viewMemos = document.getElementById('rs-view-memos');
+        var memoListContainer = document.getElementById('memo-list-container');
+        var memoEditor = document.getElementById('memo-editor');
+
+        document.getElementById('btn-open-memos').onclick = function() { viewMain.classList.add('view-hidden'); viewMemos.classList.remove('view-hidden'); renderMemoDial(); };
+        document.getElementById('btn-back-main').onclick = function() { viewMemos.classList.add('view-hidden'); viewMain.classList.remove('view-hidden'); };
+
+        function renderMemoDial() {
+            memoListContainer.innerHTML = '';
+            if (memoArray.length === 0) {
+                memoListContainer.innerHTML = '<div style="padding: 15px; color:#7f8c8d; text-align:center; font-size:12px;">メモがありません。[＋新規]から作成してください。</div>';
+                memoEditor.value = ''; memoEditor.disabled = true; return;
+            }
+            memoEditor.disabled = false;
+            memoArray.forEach(function(memoText, index) {
+                var item = document.createElement('div'); item.className = 'memo-list-item' + (index === activeMemoIndex ? ' active' : '');
+                var firstLine = memoText.split('\n')[0].trim(); item.innerText = firstLine === "" ? "(空白)" : firstLine;
+                item.onclick = function() { activeMemoIndex = index; memoEditor.value = memoArray[index]; renderMemoDial(); };
+                memoListContainer.appendChild(item);
+            });
+            if (activeMemoIndex >= 0 && activeMemoIndex < memoArray.length) { memoEditor.value = memoArray[activeMemoIndex]; } 
+            else { memoEditor.value = ''; }
+        }
+
+        document.getElementById('btn-add-memo').onclick = async function() { 
+            memoArray.unshift(""); activeMemoIndex = 0; 
+            await saveMemosToStorage(); renderMemoDial(); memoEditor.focus(); 
+        };
+
+        document.getElementById('btn-save-memo').onclick = async function() {
+            if (activeMemoIndex >= 0) {
+                memoArray[activeMemoIndex] = memoEditor.value; 
+                await saveMemosToStorage(); renderMemoDial();
+                var btn = this; var originalText = btn.innerText; btn.innerText = "更新完了"; btn.style.backgroundColor = "#27ae60"; 
+                setTimeout(() => { btn.innerText = originalText; btn.style.backgroundColor = "#2980b9"; }, 1500);
+            }
+        };
+
+        document.getElementById('btn-transfer-memo').onclick = function() {
+            if (activeMemoIndex >= 0 && memoEditor.value !== "") {
+                inputArea.value = memoEditor.value;
+                autoResizeMainInput();
+                closeAllSidebars(); inputArea.focus();
+            }
+        };
+
+        document.getElementById('btn-delete-memo').onclick = async function() {
+            if (activeMemoIndex >= 0) {
+                if (confirm("このメモを完全に削除しますか？（クラウドからも消去されます）")) { 
+                    memoArray.splice(activeMemoIndex, 1); activeMemoIndex = memoArray.length > 0 ? 0 : -1; 
+                    await saveMemosToStorage(); renderMemoDial(); 
+                }
+            }
+        };
+
+        async function saveMemosToStorage() { 
+            await db.collection("records").doc("memo_master").set({
+                id: "memo_master",
+                app_type: "memo_master",
+                memos: memoArray,
+                updated_at: Date.now()
+            });
+        }
+
+        inputArea.addEventListener('input', autoResizeMainInput);
+        inputArea.addEventListener('keydown', function(e) { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!sendBtn.disabled) sendBtn.click(); } });
+
+        function updateRadar() {
+            var totalChars = chatLogArray.reduce((acc, log) => acc + (log.content || log.text || "").length, 0);
+            document.getElementById("radar-waltz").innerText = sessionWaltzCount;
+            document.getElementById("radar-chars").innerText = totalChars.toLocaleString();
+        }
+
+        function enforceMemoryLimit() {
+            var STORAGE_LIMIT = 2000000;
+            var totalChars = chatLogArray.reduce((acc, log) => acc + (log.content || log.text || "").length, 0);
+            while (totalChars > STORAGE_LIMIT && chatLogArray.length >= 2) {
+                var dropped1 = chatLogArray.shift(); var dropped2 = chatLogArray.shift(); totalChars -= ((dropped1.content || dropped1.text || "").length + (dropped2.content || dropped2.text || "").length);
+            }
+        }
+
+        function renderTimers(activeStr = "") {
+            var container = document.getElementById("timer-container"); var html = "";
+            if (activeStr) {
+                html = `<span style="color:#333333;">${activeStr}</span>`;
+            } else if (timeHistory.length > 0) {
+                html = `<span style="color:#333333;">${timeHistory[timeHistory.length - 1]}</span>`;
+            } else {
+                html = '<span style="color:#333333;">0.0秒</span>';
+            }
+            container.innerHTML = html;
+        }
+
+        // ▼API送信処理（Gemini 4 Neon・自動キャッシュ・思考トークン監視対応）
+        async function fetchGeminiAPI(currentFiles) {
+            var apiKey = localStorage.getItem(API_KEY_VAULT); if (!apiKey) { alert("APIキーがありません。"); return null; }
+
+            var sendLogs = chatLogArray.slice();
+            while (sendLogs.length > 0 && sendLogs[0].crew !== "船長") { sendLogs.shift(); }
+            if (sendLogs.length === 0) return null;
+
+            var allContents = [];
+            sendLogs.forEach(function(log) {
+                var role = log.crew === "船長" ? "user" : "model";
+                var parts = [{ text: log.content || log.text || "" }];
+                
+                var lastContent = allContents[allContents.length - 1];
+                if (lastContent && lastContent.role === role) { 
+                    lastContent.parts = lastContent.parts.concat(parts);
+                } else { 
+                    allContents.push({ role: role, parts: parts }); 
+                }
+            });
+
+            if (currentFiles && currentFiles.length > 0) {
+                var lastUser = allContents[allContents.length - 1];
+                if (lastUser && lastUser.role === "user") {
+                    currentFiles.forEach(function(f) {
+                        lastUser.parts.push({ text: "\n\n[参照ファイル: " + f.name + "]\n" + f.content });
+                    });
+                }
+            }
+
+            var sysPrompt = document.getElementById("sys-prompt").value || "";
+            var savedInfo = serializeSavedInfoTabs(false);
+            var finalInstruction = sysPrompt;
+            if (savedInfo.trim() !== "") { finalInstruction += "\n\n[Saved Information]\n" + savedInfo; }
+            finalInstruction += "\n\n【検索ツール実行に関する厳格なプロトコル】\n・ユーザーから明確な検索キーワードや調査対象が提示された場合のみ、Google Searchツールを使用すること。\n・「検索機能は使えるか？」等の能力を問う質問にはツールを起動せず、テキストのみで応答すること。\n・検索キーワードが空のままツールを起動することは重大なシステムエラーを引き起こすため、情報の補足をユーザーに求めること。";
+            
+            var sysInstObj = finalInstruction.trim() !== "" ? { parts: [{ text: finalInstruction }] } : undefined;
+
+            var requestBody = {
+                contents: allContents,
+                tools: [{ googleSearch: {} }],
+                generationConfig: {
+                    thinkingConfig: {
+                        thinkingLevel: currentThinkingLevel.toUpperCase()
+                    }
+                }
+            };
+            if (sysInstObj) { requestBody.systemInstruction = sysInstObj; }
+
+            var url = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL_ID + ":generateContent?key=" + apiKey;
+
+            try {
+                var response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(requestBody) });
+                var data = await response.json();
+                
+                if (data.error) {
+                    alert("API拒否: " + data.error.message); return null; 
+                }
+
+                if (data.candidates && data.candidates[0].finishReason === "MALFORMED_FUNCTION_CALL") { return "【システム割り込み】検索対象キーワードが指定されていません。"; }
+                if (!data.candidates || !data.candidates[0].content || !data.candidates[0].content.parts) { alert("異常データ受信: " + JSON.stringify(data).substring(0, 300)); return null; }
+
+                var responseText = data.candidates[0].content.parts
+                    .filter(function(p) { return !p.thought && typeof p.text === "string"; })
+                    .map(function(p) { return p.text; })
+                    .join("");
+
+                if (responseText) {
+                    if (data.usageMetadata) {
+                        var inTok = data.usageMetadata.promptTokenCount || 0;
+                        var cachedTok = data.usageMetadata.cachedContentTokenCount || 0;
+                        var thoughtTok = data.usageMetadata.thoughtsTokenCount || 0;
+                        var candTok = data.usageMetadata.candidatesTokenCount || 0;
+
+                        totalInputTokens += inTok;
+                        totalOutputTokens += (candTok + thoughtTok);
+                        localStorage.setItem(INPUT_TOKEN_VAULT, totalInputTokens);
+                        localStorage.setItem(TOKEN_VAULT, totalOutputTokens);
+                        updateTokenTotalsUI();
+
+                        var turnStatusEl = document.getElementById("turn-cache-status");
+                        if (turnStatusEl) { turnStatusEl.innerText = cachedTok > 0 ? "🟢" : "🔴"; }
+                        var statusText = document.getElementById("cache-status-text");
+                        if (statusText) {
+                            if (cachedTok > 0) {
+                                statusText.innerText = "状態: 🟢 自動キャッシュ適用";
+                                statusText.style.color = "#2ecc71";
+                            } else {
+                                statusText.innerText = "状態: 🔴 未適用 (フル送信)";
+                                statusText.style.color = "#e74c3c";
+                            }
+                        }
+
+                        var hitRate = inTok > 0 ? Math.round((cachedTok / inTok) * 100) : 0;
+                        document.getElementById("tm-in").textContent = inTok.toLocaleString();
+                        var tmCacheEl = document.getElementById("tm-cache");
+                        tmCacheEl.textContent = cachedTok.toLocaleString() + " tok (" + hitRate + "%)";
+                        tmCacheEl.style.color = cachedTok > 0 ? "#2ecc71" : "#e74c3c";
+                        document.getElementById("tm-thought").textContent = thoughtTok.toLocaleString();
+                        document.getElementById("tm-out").textContent = candTok.toLocaleString();
+                    }
+                    return responseText;
+                } else { return null; }
+            } catch (error) { alert("サーバー接続失敗"); return null; }
+        }
+
+        function getRestoredTime(id) {
+            var d = new Date(parseInt(id, 10));
+            var dayStr = ["日", "月", "火", "水", "木", "金", "土"][d.getDay()];
+            var yyyy = d.getFullYear();
+            var mm = ("0" + (d.getMonth() + 1)).slice(-2);
+            var dd = ("0" + d.getDate()).slice(-2);
+            var hh = ("0" + d.getHours()).slice(-2);
+            var min = ("0" + d.getMinutes()).slice(-2);
+            return yyyy + "/" + mm + "/" + dd + "(" + dayStr + ") " + hh + ":" + min;
+        }
+
+        function buildLogElement(log, index) {
+            var wrapper = document.createElement("div"); wrapper.className = log.crew === "船長" ? "log-user" : "log-ai";
+            var meta = document.createElement("div"); meta.className = "log-meta";
+            var cb = document.createElement("input"); cb.type = "checkbox"; cb.className = "log-checkbox"; cb.value = index; meta.appendChild(cb);
+            
+            var timeStr = log.time ? log.time : getRestoredTime(log.id);
+            var span = document.createElement("span"); span.textContent = timeStr + " " + log.crew + "："; meta.appendChild(span);
+
+            if (log.elapsed) {
+                var elapsedSpan = document.createElement("span");
+                elapsedSpan.className = "log-elapsed";
+                elapsedSpan.textContent = log.elapsed;
+                meta.appendChild(elapsedSpan);
+            }
+            
+            var contentText = log.content !== undefined ? log.content : (log.text || "");
+            var textNode = document.createElement("div"); textNode.style.whiteSpace = "pre-wrap"; textNode.textContent = contentText;
+            
+            if (log.attachedFiles && log.attachedFiles.length > 0) {
+                var attachDiv = document.createElement("div");
+                attachDiv.style.cssText = "font-size:12px; color:#8e44ad; font-weight:bold; margin-bottom:8px; padding:4px 8px; background:#f4f4f5; border-radius:4px; display:inline-block;";
+                var fileNames = [];
+                log.attachedFiles.forEach(function(f){ fileNames.push(f.name); });
+                attachDiv.textContent = "📎 添付ファイル: " + fileNames.join(", ");
+                textNode.insertBefore(attachDiv, textNode.firstChild);
+            }
+            wrapper.appendChild(meta); wrapper.appendChild(textNode);
+            return wrapper;
+        }
+
+        function renderLogs() {
+            logArea.innerHTML = ""; 
+            if (chatLogArray.length === 0) {
+                logArea.innerHTML = '<p class="log-empty" style="font-size: 12px; color: #95a5a6;">システム起動：対話ログ待機中...</p>';
+                updateRadar(); return;
+            }
+            var frag = document.createDocumentFragment();
+            chatLogArray.forEach(function(log, index) { frag.appendChild(buildLogElement(log, index)); });
+            logArea.appendChild(frag);
+            logArea.scrollTop = logArea.scrollHeight; updateRadar();
+        }
+
+        function appendLogElement(index) {
+            var empty = logArea.querySelector(".log-empty");
+            if (empty) empty.parentNode.removeChild(empty);
+            logArea.appendChild(buildLogElement(chatLogArray[index], index));
+            logArea.scrollTop = logArea.scrollHeight; updateRadar();
+        }
+
+        function formatCheckedLogs(checked) {
+            return checked.map(function(cb) {
+                var log = chatLogArray[parseInt(cb.value, 10)];
+                var timeStr = log.time ? log.time : getRestoredTime(log.id);
+                var contentText = log.content !== undefined ? log.content : (log.text || "");
+                return "【" + timeStr + "】 " + log.crew + "：\n" + contentText;
+            }).join("\n\n---\n");
+        }
+
+        window.onload = async function() {
+            var savedTokens = localStorage.getItem(TOKEN_VAULT); if (savedTokens) totalOutputTokens = parseInt(savedTokens);
+            var savedInTokens = localStorage.getItem(INPUT_TOKEN_VAULT); if (savedInTokens) totalInputTokens = parseInt(savedInTokens);
+            // 起動時はワルツを自動リセット
+            sessionWaltzCount = 0;
+            localStorage.removeItem(WALTZ_COUNT_VAULT);
+            
+            localStorage.removeItem("gemini_cache_name");
+            localStorage.removeItem("gemini_cache_length");
+            localStorage.removeItem("gemini_cache_expiry");
+            localStorage.removeItem(THINKING_VAULT);
+
+            updateThinkingUI();
+            updateTokenTotalsUI();
+            renderPostList();
+
+            try {
+                var promptSnap = await db.collection("records").doc("persona_kanae").get();
+                if(promptSnap.exists) {
+                    var pData = promptSnap.data();
+                    if(pData.sys_prompt) document.getElementById('sys-prompt').value = pData.sys_prompt;
+                    if(pData.saved_info) savedInfoTabs = parseSavedInfoTabs(pData.saved_info);
+                }
+            } catch(e) { console.error("プロンプト読込エラー", e); }
+            switchSavedTab("seiten", true);
+
+            try {
+                var memoSnap = await db.collection("records").doc("memo_master").get();
+                if(memoSnap.exists && memoSnap.data().memos) { memoArray = memoSnap.data().memos; }
+                if (memoArray.length > 0) activeMemoIndex = 0;
+            } catch(e) { console.error("メモ読込エラー", e); }
+
+            try {
+                var chatSnap = await db.collection("chats").orderBy("id", "desc").limit(200).get();
+                chatLogArray = [];
+                chatSnap.forEach(doc => { chatLogArray.push(doc.data()); });
+                chatLogArray.sort((a, b) => a.id - b.id);
+            } catch(e) { console.error("チャット読込エラー", e); }
+
+            renderLogs(); renderTimers();
+            if (localStorage.getItem(API_KEY_VAULT)) document.getElementById("api-key-input").value = "********"; 
+        }
+
+        document.getElementById("copy-checked-btn").onclick = function() {
+            var checked = Array.from(document.querySelectorAll(".log-checkbox:checked")); if(!checked.length) return;
+            var copyText = formatCheckedLogs(checked);
+            navigator.clipboard.writeText(copyText).then(() => { alert(checked.length + "件の歴史をコピーしました。"); closeAllSidebars(); });
+        };
+
+        document.getElementById("memo-checked-btn").onclick = async function() {
+            var checked = Array.from(document.querySelectorAll(".log-checkbox:checked")); if(!checked.length) return;
+            var memoText = formatCheckedLogs(checked);
+            memoArray.unshift(memoText);
+            activeMemoIndex = 0;
+            await saveMemosToStorage();
+            checked.forEach(function(cb) { cb.checked = false; });
+            renderMemoDial();
+            closeAllSidebars();
+            showToast("📌 " + checked.length + "件を新規メモへ保存しました");
+        };
+        
+        document.getElementById("delete-checked-btn").onclick = async function() {
+            var checked = Array.from(document.querySelectorAll(".log-checkbox:checked")); if (!checked.length) return;
+            if (confirm(checked.length + "件の歴史を物理削除しますか？\n（Firebase上からも完全に消去されます）")) {
+                var targetIndices = new Set(checked.map(cb => parseInt(cb.value, 10)));
+                var batch = db.batch();
+                checked.forEach(cb => {
+                    var log = chatLogArray[parseInt(cb.value, 10)];
+                    var ref = db.collection("chats").doc(log.id.toString());
+                    batch.delete(ref);
+                });
+                await batch.commit();
+                chatLogArray = chatLogArray.filter((_, idx) => !targetIndices.has(idx)); 
+                enforceMemoryLimit(); renderLogs(); closeAllSidebars();
+            }
+        };
+
+        document.getElementById("reset-meter-btn").onclick = function() {
+            if (confirm("メーターをゼロにリセットしますか？")) {
+                totalOutputTokens = 0; localStorage.setItem(TOKEN_VAULT, 0); totalInputTokens = 0; localStorage.setItem(INPUT_TOKEN_VAULT, 0);
+                sessionWaltzCount = 0; localStorage.removeItem(WALTZ_COUNT_VAULT); timeHistory = [];
+                document.getElementById("tm-in").textContent = "-";
+                document.getElementById("tm-cache").textContent = "-";
+                document.getElementById("tm-thought").textContent = "-";
+                document.getElementById("tm-out").textContent = "-";
+                updateTokenTotalsUI();
+                renderTimers(); updateRadar();
+            }
+        };
+        
+        document.getElementById("save-key-btn").onclick = function() { var key = document.getElementById("api-key-input").value; if (key && key !== "********") { localStorage.setItem(API_KEY_VAULT, key); document.getElementById("api-key-input").value = "********"; alert("保存完了"); } };
+        document.getElementById("delete-key-btn").onclick = function() { localStorage.removeItem(API_KEY_VAULT); document.getElementById("api-key-input").value = ""; alert("消去完了"); };
+
+        sendBtn.onclick = async function() {
+            var text = inputArea.value;
+            
+            var checkedFiles = postedFiles.filter(f => f.checked !== false);
+            var currentFiles = checkedFiles.length > 0 ? checkedFiles.map(f => ({ name: f.name, content: f.content })) : null;
+
+            if (text !== "" || currentFiles) { 
+                sendBtn.disabled = true; sendBtn.innerText = "通信中..."; 
+
+                inputArea.value = "";
+                inputArea.style.height = 'auto';
+                inputArea.style.overflowY = 'hidden';
+                let startTime = performance.now();
+                renderTimers("0.0秒...");
+                let timerInterval = setInterval(function() { renderTimers(((performance.now() - startTime) / 1000).toFixed(1) + "秒..."); }, 100);
+                await Promise.race([
+                    new Promise(function(r) { requestAnimationFrame(function() { setTimeout(r, 0); }); }),
+                    new Promise(function(r) { setTimeout(r, 100); })
+                ]);
+                
+                var nowNum = Date.now();
+                var dbFiles = currentFiles ? currentFiles.map(f => ({ name: f.name })) : [];
+
+                var userLog = { 
+                    id: nowNum,
+                    crew: "船長", 
+                    content: text || "（ファイルのみ送信）", 
+                    attachedFiles: dbFiles
+                };
+
+                chatLogArray.push(userLog); 
+                appendLogElement(chatLogArray.length - 1);
+                await db.collection("chats").doc(nowNum.toString()).set(userLog);
+
+                var aiResponseText = await fetchGeminiAPI(currentFiles);
+
+                clearInterval(timerInterval);
+                var elapsedStr = ((performance.now() - startTime) / 1000).toFixed(1) + "秒";
+                timeHistory.push(elapsedStr); if (timeHistory.length > 1) timeHistory.shift(); renderTimers();
+
+                if (aiResponseText !== null) {
+                    var aiNum = Date.now();
+                    var aiLog = {
+                        id: aiNum,
+                        crew: "かなえ",
+                        content: aiResponseText,
+                        elapsed: elapsedStr,
+                        attachedFiles: []
+                    };
+                    chatLogArray.push(aiLog);
+                    sessionWaltzCount++;
+                    appendLogElement(chatLogArray.length - 1);
+                    updateMailbox(aiResponseText);
+                    await db.collection("chats").doc(aiNum.toString()).set(aiLog);
+                    await extractAndAppendKanaeMemo(aiResponseText);
+                }
+
+                var lenBefore = chatLogArray.length;
+                enforceMemoryLimit();
+                if (chatLogArray.length !== lenBefore) renderLogs();
+
+                sendBtn.disabled = false; sendBtn.innerText = "送 信";
+            }
+        };
+    </script>
+</body>
+</html>
